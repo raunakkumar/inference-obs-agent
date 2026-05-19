@@ -1,0 +1,51 @@
+[Unit]
+Description=AI Inference Observability Agent
+Documentation=https://github.com/hpe/inference-obs-agent
+After=network-online.target
+Wants=network-online.target
+# Start after the NVIDIA driver is loaded so NVML is available.
+After=nvidia-persistenced.service
+
+[Service]
+Type=simple
+User=obs-agent
+Group=obs-agent
+ExecStart=/usr/local/bin/inference-obs-agent
+
+# --- Configuration via environment variables ---
+# Set the OTLP endpoint for your collector (e.g. Grafana Agent, OTel Collector).
+Environment=OTEL_EXPORTER_OTLP_ENDPOINT=localhost:4317
+
+# Reload unit to pick up /etc/inference-obs-agent/env if it exists.
+EnvironmentFile=-/etc/inference-obs-agent/env
+
+# --- Resource limits ---
+# Cap CPU so a runaway loop cannot starve inference workloads.
+CPUQuota=5%
+# The agent's ring buffer is ~600 KB; 64 MB is generous but bounded.
+MemoryMax=64M
+# Prevent the agent from consuming the disk if logs flood.
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=inference-obs-agent
+
+# --- Hardening ---
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+# Allow reading /proc and /sys for metric collection.
+ReadOnlyPaths=/proc /sys
+# Allow the GPU device nodes.
+DeviceAllow=/dev/nvidia* rw
+DeviceAllow=/dev/nvidiactl rw
+DeviceAllow=/dev/nvidia-uvm rw
+
+# --- Restart policy ---
+Restart=on-failure
+RestartSec=5s
+StartLimitIntervalSec=60s
+StartLimitBurst=5
+
+[Install]
+WantedBy=multi-user.target
